@@ -1,4 +1,4 @@
--- OWL STORE online accounts, catalog, and orders.
+-- OWL STORE accounts, dynamic product categories, EGP catalog, product images, and orders.
 -- Run once in Supabase Dashboard > SQL Editor > New query.
 
 create table if not exists public.profiles (
@@ -8,10 +8,25 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.categories (
+  name text primary key check (length(trim(name)) between 2 and 40),
+  created_at timestamptz not null default now()
+);
+insert into public.categories (name) values ('Accessories'), ('Electronics'), ('Home'), ('Essentials')
+on conflict (name) do nothing;
+create unique index if not exists categories_name_ci_unique on public.categories (lower(name));
+
+create table if not exists public.store_settings (
+  key text primary key,
+  value text not null
+);
+insert into public.store_settings (key, value) values ('currency', 'EGP')
+on conflict (key) do nothing;
+
 create table if not exists public.products (
   id text primary key,
   name text not null,
-  category text not null check (category in ('Accessories', 'Electronics', 'Home', 'Essentials')),
+  category text not null references public.categories(name) on update cascade on delete restrict,
   price numeric(10,2) not null check (price >= 0),
   old_price numeric(10,2) check (old_price is null or old_price >= 0),
   image text not null,
@@ -21,6 +36,12 @@ create table if not exists public.products (
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
+alter table public.products drop constraint if exists products_category_check;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'products_category_fkey' and conrelid = 'public.products'::regclass) then
+    alter table public.products add constraint products_category_fkey foreign key (category) references public.categories(name) on update cascade on delete restrict;
+  end if;
+end $$;
 
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
@@ -102,30 +123,36 @@ from auth.users as u
 where p.id = u.id and lower(u.email) = 'salehziad04@gmail.com';
 
 insert into public.products (id, name, category, price, old_price, image, color, badge, description) values
-('arc-headphones', 'Arc Wireless Headphones', 'Electronics', 189, 229, 'photo-1505740420928-5e560c06d30e', '#8f5044', 'BEST SELLER', 'Immersive sound, considered comfort. Rich detail and all-day listening.'),
-('orbit-watch', 'Orbit Everyday Watch', 'Accessories', 245, null, 'photo-1523275335684-37898b6baf30', '#6d736a', 'NEW', 'A quiet expression of precision, in brushed steel with a clean dial.'),
-('form-lamp', 'Form Table Lamp', 'Home', 138, 165, 'photo-1507473885765-e6ed057f782c', '#9c7043', '-16%', 'Soft, warm light shaped by a sculptural silhouette.'),
-('field-tote', 'Field Canvas Tote', 'Accessories', 58, null, 'photo-1544816155-12df9643f363', '#857352', null, 'Heavyweight recycled canvas with room for all the essentials.'),
-('studio-speaker', 'Studio Bluetooth Speaker', 'Electronics', 129, null, 'photo-1608043152269-423dbba4e7e1', '#624239', 'POPULAR', 'Room-filling sound in a compact, tactile form.'),
-('ceramic-set', 'Dune Ceramic Set', 'Home', 74, null, 'photo-1490312278390-ab64016e0aa9', '#a2704d', null, 'Hand-finished stoneware for slow mornings and long tables.'),
-('daily-bottle', 'Daily Insulated Bottle', 'Essentials', 42, null, 'photo-1602143407151-7111542de6e8', '#698078', null, 'Dependable double-wall insulation designed for the long way round.'),
-('minimal-wallet', 'Minimal Leather Wallet', 'Accessories', 89, null, 'photo-1627123424574-724758594e93', '#604735', null, 'A slim profile, honest materials and space for what you need.'),
-('desk-organizer', 'Oak Desk Organizer', 'Home', 96, null, 'photo-1497366754035-f200968a6e72', '#a1784e', null, 'Solid oak with a natural oil finish, made to age beautifully.'),
-('pocket-charger', 'Pocket Power Bank', 'Electronics', 64, null, 'photo-1609091839311-d5365f9ff1c5', '#5c5365', null, 'A compact power companion with USB-C fast charging.'),
-('travel-pouch', 'Travel Utility Pouch', 'Essentials', 36, null, 'photo-1553062407-98eeb64c6a62', '#69735b', null, 'Water-resistant recycled fabric and an easy-access opening.'),
-('reading-light', 'Clip Reading Light', 'Essentials', 31, null, 'photo-1509042239860-f550ce710b93', '#6f5051', 'NEW', 'Rechargeable, dimmable and gentle on tired eyes.')
+('arc-headphones', 'Arc Wireless Headphones', 'Electronics', 10206, 12366, 'photo-1505740420928-5e560c06d30e', '#8f5044', 'BEST SELLER', 'Immersive sound, considered comfort. Rich detail and all-day listening.'),
+('orbit-watch', 'Orbit Everyday Watch', 'Accessories', 13230, null, 'photo-1523275335684-37898b6baf30', '#6d736a', 'NEW', 'A quiet expression of precision, in brushed steel with a clean dial.'),
+('form-lamp', 'Form Table Lamp', 'Home', 7452, 8910, 'photo-1507473885765-e6ed057f782c', '#9c7043', '-16%', 'Soft, warm light shaped by a sculptural silhouette.'),
+('field-tote', 'Field Canvas Tote', 'Accessories', 3132, null, 'photo-1544816155-12df9643f363', '#857352', null, 'Heavyweight recycled canvas with room for all the essentials.'),
+('studio-speaker', 'Studio Bluetooth Speaker', 'Electronics', 6966, null, 'photo-1608043152269-423dbba4e7e1', '#624239', 'POPULAR', 'Room-filling sound in a compact, tactile form.'),
+('ceramic-set', 'Dune Ceramic Set', 'Home', 3996, null, 'photo-1490312278390-ab64016e0aa9', '#a2704d', null, 'Hand-finished stoneware for slow mornings and long tables.'),
+('daily-bottle', 'Daily Insulated Bottle', 'Essentials', 2268, null, 'photo-1602143407151-7111542de6e8', '#698078', null, 'Dependable double-wall insulation designed for the long way round.'),
+('minimal-wallet', 'Minimal Leather Wallet', 'Accessories', 4806, null, 'photo-1627123424574-724758594e93', '#604735', null, 'A slim profile, honest materials and space for what you need.'),
+('desk-organizer', 'Oak Desk Organizer', 'Home', 5184, null, 'photo-1497366754035-f200968a6e72', '#a1784e', null, 'Solid oak with a natural oil finish, made to age beautifully.'),
+('pocket-charger', 'Pocket Power Bank', 'Electronics', 3456, null, 'photo-1609091839311-d5365f9ff1c5', '#5c5365', null, 'A compact power companion with USB-C fast charging.'),
+('travel-pouch', 'Travel Utility Pouch', 'Essentials', 1944, null, 'photo-1553062407-98eeb64c6a62', '#69735b', null, 'Water-resistant recycled fabric and an easy-access opening.'),
+('reading-light', 'Clip Reading Light', 'Essentials', 1674, null, 'photo-1509042239860-f550ce710b93', '#6f5051', 'NEW', 'Rechargeable, dimmable and gentle on tired eyes.')
 on conflict (id) do nothing;
 
 alter table public.profiles enable row level security;
+alter table public.categories enable row level security;
+alter table public.store_settings enable row level security;
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 
 revoke all on table public.profiles from anon, authenticated;
+revoke all on table public.categories from anon, authenticated;
+revoke all on table public.store_settings from anon, authenticated;
 revoke all on table public.products from anon, authenticated;
 revoke all on table public.orders from anon, authenticated;
 revoke all on table public.order_items from anon, authenticated;
 grant select on table public.profiles to authenticated;
+grant select on table public.categories to anon, authenticated;
+grant insert, delete on table public.categories to authenticated;
 grant select on table public.products to anon, authenticated;
 grant insert, update on table public.products to authenticated;
 grant select, update on table public.orders to authenticated;
@@ -134,6 +161,16 @@ grant select on table public.order_items to authenticated;
 drop policy if exists profiles_read_self_or_admin on public.profiles;
 create policy profiles_read_self_or_admin on public.profiles
   for select to authenticated using ((select auth.uid()) = id or (select public.is_store_admin()));
+
+drop policy if exists categories_read_all on public.categories;
+create policy categories_read_all on public.categories
+  for select to anon, authenticated using (true);
+drop policy if exists categories_admin_insert on public.categories;
+create policy categories_admin_insert on public.categories
+  for insert to authenticated with check ((select public.is_store_admin()));
+drop policy if exists categories_admin_delete on public.categories;
+create policy categories_admin_delete on public.categories
+  for delete to authenticated using ((select public.is_store_admin()));
 
 drop policy if exists products_read_active_or_admin on public.products;
 create policy products_read_active_or_admin on public.products
@@ -159,6 +196,21 @@ create policy order_items_read_owner_or_admin on public.order_items
       select 1 from public.orders o where o.id = order_id and o.user_id = (select auth.uid())
     )
   );
+
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('product-images', 'product-images', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 5242880, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+drop policy if exists product_images_public_read on storage.objects;
+create policy product_images_public_read on storage.objects
+  for select to public using (bucket_id = 'product-images');
+drop policy if exists product_images_admin_insert on storage.objects;
+create policy product_images_admin_insert on storage.objects
+  for insert to authenticated with check (bucket_id = 'product-images' and (select public.is_store_admin()));
+drop policy if exists product_images_admin_delete on storage.objects;
+create policy product_images_admin_delete on storage.objects
+  for delete to authenticated using (bucket_id = 'product-images' and (select public.is_store_admin()));
 
 create or replace function public.place_order(
   p_customer_name text,
@@ -204,7 +256,7 @@ begin
   select sum(p.price * input.quantity)::numeric(10,2) into v_subtotal
   from jsonb_to_recordset(p_items) as input(product_id text, quantity integer)
   join public.products p on p.id = input.product_id and p.active;
-  v_shipping := case when v_subtotal >= 150 then 0 else 12 end;
+  v_shipping := case when v_subtotal >= 8100 then 0 else 650 end;
 
   insert into public.orders (id, order_number, user_id, customer_name, email, address, city, postal_code, subtotal, shipping, total)
   values (v_order_id, v_order_number, v_user_id, trim(p_customer_name), lower(trim(p_email)), trim(p_address), trim(p_city), trim(p_postal_code), v_subtotal, v_shipping, v_subtotal + v_shipping);

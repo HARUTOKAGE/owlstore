@@ -3,9 +3,9 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
-import { money, type Product } from '../products'
+import { freeShippingThreshold, money, shippingFee, type Product } from '../products'
 const imageFiles = import.meta.glob('../assets/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
-const imageFor = (image: string) => imageFiles[`../assets/${image}.jpg`]
+const imageFor = (image: string) => /^https?:\/\//i.test(image) ? image : imageFiles[`../assets/${image}.jpg`]
 
 type Line = { productId: string; quantity: number; product: Product }
 type SavedOrder = { order_number: string; total: number }
@@ -20,7 +20,7 @@ export function CheckoutPage({ lines, subtotal, setCart }: { lines: Line[]; subt
   const [busy, setBusy] = useState(false)
   const [order, setOrder] = useState<SavedOrder | null>(null)
   const [email, setEmail] = useState('')
-  const shipping = subtotal >= 150 ? 0 : 12
+  const shipping = subtotal >= freeShippingThreshold ? 0 : shippingFee
 
   useEffect(() => { if (user) { setEmail(user.email ?? ''); setName(profile?.full_name ?? '') } }, [user?.id, profile?.full_name])
   if (loading) return <div className="page"><p className="auth-intro">Checking your account…</p></div>
