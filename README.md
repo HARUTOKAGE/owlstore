@@ -29,23 +29,24 @@ The browser app uses only the Supabase **publishable/anon key**. Keep database R
 1. Create a Supabase project at [supabase.com](https://supabase.com/).
 2. If this is a **new, empty project**, open **SQL Editor → New query**, paste [`supabase/setup.sql`](supabase/setup.sql), then click **Run**. This creates profiles, the EGP product catalog, categories, order tables, security rules, photo storage and the secure checkout function.
 3. If you already ran the earlier OWL STORE setup on your existing project, **do not rerun `setup.sql`**. Instead, open **SQL Editor → New query**, paste [`supabase/migrations/20261204_catalog_egp_admin.sql`](supabase/migrations/20261204_catalog_egp_admin.sql), and click **Run once**. This adds editable categories and admin photo uploads, converts the old USD product prices and saved order amounts to EGP once, and sets checkout shipping to EGP 650 (free for orders of EGP 8,100 or more). The migration is safe to rerun and will not convert prices twice.
-4. Open **Project Settings → API**. Copy the **Project URL** and **publishable key** (or legacy `anon` key). For local development, put them in `.env.local`:
+4. After that, run [`supabase/migrations/20261204_sold_out_controls.sql`](supabase/migrations/20261204_sold_out_controls.sql) in a **separate new query**. It adds the sold-out control and allows admins to permanently remove products. Removed products are unlinked from past orders while their saved names and prices remain in the order history.
+5. Open **Project Settings → API**. Copy the **Project URL** and **publishable key** (or legacy `anon` key). For local development, put them in `.env.local`:
 
    ```dotenv
    VITE_SUPABASE_URL=https://your-project-id.supabase.co
    VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key
    ```
 
-5. Register with **salehziad04@gmail.com** and confirm the email. The database assigns that account admin access; all other new signups get customer access. Sign in to the website using that admin account.
-6. In Supabase **Authentication → URL Configuration**, set your Site URL and add the website addresses to Redirect URLs: `https://harutokage.github.io/owlstore/**`, your Cloudflare `workers.dev` URL if used, and `http://localhost:5173/**` for local testing.
-7. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the website build environment:
+6. Register with **salehziad04@gmail.com** and confirm the email. The database assigns that account admin access; all other new signups get customer access. Sign in to the website using that admin account.
+7. In Supabase **Authentication → URL Configuration**, set your Site URL and add the website addresses to Redirect URLs: `https://harutokage.github.io/owlstore/**`, your Cloudflare `workers.dev` URL if used, and `http://localhost:5173/**` for local testing.
+8. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the website build environment:
    - **GitHub Actions:** Repository **Settings → Secrets and variables → Actions → Variables**.
    - **Cloudflare Workers Builds:** Worker **Settings → Build → Build variables and secrets**.
 
    Save changes and redeploy after adding the values.
-8. Sign in at `/#/login`. Open the admin dashboard at `/#/admin`. Customers can register at `/#/register`, view orders at `/#/account`, and place orders at checkout.
+9. Sign in at `/#/login`. Open the admin dashboard at `/#/admin`. Customers can register at `/#/register`, view orders at `/#/account`, and place orders at checkout.
 
-The admin email is set in trusted database code; visitors cannot choose their own role in the signup form. The admin page can add and edit products, set prices in EGP, upload replacement product photos (JPG, PNG, or WebP up to 5 MB), and add or remove categories. A category can be removed only after its products have been moved or deleted. Product and category changes are shared with the storefront.
+The admin email is set in trusted database code; visitors cannot choose their own role in the signup form. The admin page can add and edit products, set prices in EGP, upload replacement product photos (JPG, PNG, or WebP up to 5 MB), and add or remove categories. Products can be marked sold out or permanently removed; existing order history is retained when products are removed. A category can be removed only after its products have been moved or deleted. Product and category changes are shared with the storefront.
 
 ## GitHub Pages deployment
 

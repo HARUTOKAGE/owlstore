@@ -2,7 +2,7 @@ export type Category = string
 export const defaultCategories: Category[] = ['Accessories', 'Electronics', 'Home', 'Essentials']
 export const freeShippingThreshold = 8100
 export const shippingFee = 650
-export type Product = { id:string; name:string; category:Category; price:number; oldPrice?:number; image:string; color:string; badge?:string; description:string }
+export type Product = { id:string; name:string; category:Category; price:number; oldPrice?:number; image:string; color:string; badge?:string; description:string; soldOut?:boolean }
 export const products:Product[] = [
 {id:'arc-headphones',name:'Arc Wireless Headphones',category:'Electronics',price:10206,oldPrice:12366,image:'photo-1505740420928-5e560c06d30e',color:'#8f5044',badge:'BEST SELLER',description:'Immersive sound, considered comfort. Rich detail and all-day listening.'},
 {id:'orbit-watch',name:'Orbit Everyday Watch',category:'Accessories',price:13230,image:'photo-1523275335684-37898b6baf30',color:'#6d736a',badge:'NEW',description:'A quiet expression of precision, in brushed steel with a clean dial.'},

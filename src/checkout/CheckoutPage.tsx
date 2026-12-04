@@ -21,6 +21,7 @@ export function CheckoutPage({ lines, subtotal, setCart }: { lines: Line[]; subt
   const [order, setOrder] = useState<SavedOrder | null>(null)
   const [email, setEmail] = useState('')
   const shipping = subtotal >= freeShippingThreshold ? 0 : shippingFee
+  const hasSoldOut = lines.some((line) => line.product.soldOut)
 
   useEffect(() => { if (user) { setEmail(user.email ?? ''); setName(profile?.full_name ?? '') } }, [user?.id, profile?.full_name])
   if (loading) return <div className="page"><p className="auth-intro">Checking your account…</p></div>
@@ -31,6 +32,7 @@ export function CheckoutPage({ lines, subtotal, setCart }: { lines: Line[]; subt
     event.preventDefault(); setError('')
     if (!supabase || !isSupabaseConfigured) { setError('Online checkout is not configured yet. Follow the setup guide in the README.'); return }
     if (!lines.length) return
+    if (hasSoldOut) { setError('Remove sold-out products from your bag before placing this order.'); return }
     setBusy(true)
     const { data, error: rpcError } = await supabase.rpc('place_order', {
       p_customer_name: name.trim(), p_email: email.trim(), p_address: address.trim(), p_city: city.trim(), p_postal_code: zip.trim(),
@@ -46,12 +48,12 @@ export function CheckoutPage({ lines, subtotal, setCart }: { lines: Line[]; subt
   }
 
   if (!lines.length) return <div className="page checkout-page"><div className="empty-cart"><h2>Your bag is empty.</h2><Link className="button red" to="/shop">Browse the collection</Link></div></div>
-  return <div className="page checkout-page"><div className="crumb"><Link to="/">Home</Link><span>/</span><span>Checkout</span></div><span className="eyebrow">A FEW LAST DETAILS</span><h1>Checkout</h1><div className="checkout-layout"><form onSubmit={submit} className="checkout-form"><div className="form-heading"><span>01</span><div><h2>Delivery details</h2><p>Your order will be saved to your account.</p></div></div>
+  return <div className="page checkout-page"><div className="crumb"><Link to="/">Home</Link><span>/</span><span>Checkout</span></div><span className="eyebrow">A FEW LAST DETAILS</span><h1>Checkout</h1><div className="checkout-layout"><form onSubmit={submit} className="checkout-form">{hasSoldOut&&<div className="errors" role="alert">Your bag contains a sold-out product. <Link to="/cart">Return to your bag and remove it.</Link></div>}<div className="form-heading"><span>01</span><div><h2>Delivery details</h2><p>Your order will be saved to your account.</p></div></div>
     <label className="field">EMAIL ADDRESS<input type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)}/></label>
     <label className="field">FULL NAME<input required autoComplete="name" minLength={2} value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name"/></label>
     <label className="field">ADDRESS<input required autoComplete="street-address" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Street and number"/></label>
     <div className="field-row"><label className="field">CITY<input required autoComplete="address-level2" value={city} onChange={(event) => setCity(event.target.value)} placeholder="City"/></label><label className="field">POSTAL CODE<input required autoComplete="postal-code" value={zip} onChange={(event) => setZip(event.target.value)} placeholder="Postal code"/></label></div>
     <div className="demo-note"><b>PAYMENT</b><p>This store records orders but does not collect payments. Never enter card details here.</p></div>
-    {error && <div className="errors" role="alert">{error}</div>}<button className="button red place-order" disabled={busy}>{busy ? 'Saving order…' : 'Place order'} <ArrowRight size={16}/></button>
+    {error && <div className="errors" role="alert">{error}</div>}<button className="button red place-order" disabled={busy||hasSoldOut}>{hasSoldOut?'Remove sold-out items first':busy?'Saving order…':'Place order'} <ArrowRight size={16}/></button>
   </form><aside className="checkout-summary"><span className="eyebrow">YOUR SELECTION</span>{lines.map(({ product, quantity }) => <div className="mini-line" key={product.id}><div className="mini-image"><div className="product-image"><img src={imageFor(product.image)} alt={product.name}/></div><b>{quantity}</b></div><span>{product.name}</span><strong>{money(product.price * quantity)}</strong></div>)}<div className="summary-row"><span>Subtotal</span><span>{money(subtotal)}</span></div><div className="summary-row"><span>Shipping</span><span>{shipping ? money(shipping) : 'Complimentary'}</span></div><div className="summary-total"><span>Total</span><strong>{money(subtotal + shipping)}</strong></div></aside></div></div>
 }

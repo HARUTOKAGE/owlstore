@@ -6,11 +6,11 @@ import { supabase } from '../lib/supabase'
 import { defaultCategories, products as starterProducts, money, type Category } from '../products'
 import { useCatalog } from '../data/CatalogProvider'
 
-type ProductRow = { id: string; name: string; category: Category; price: number; old_price: number | null; image: string; color: string; badge: string | null; description: string; active: boolean }
+type ProductRow = { id: string; name: string; category: Category; price: number; old_price: number | null; image: string; color: string; badge: string | null; description: string; active: boolean; sold_out: boolean }
 type OrderRow = { id: string; order_number: string; customer_name: string; email: string; address: string; city: string; postal_code: string; total: number; status: string; created_at: string }
 type OrderItem = { order_id: string; name: string; quantity: number; unit_price: number }
 const statuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled']
-const makeBlank = (category = 'Essentials') => ({ id: '', name: '', category: category as Category, price: '', old_price: '', image: starterProducts[0].image, color: '#806b5a', badge: '', description: '', active: true })
+const makeBlank = (category = 'Essentials') => ({ id: '', name: '', category: category as Category, price: '', old_price: '', image: starterProducts[0].image, color: '#806b5a', badge: '', description: '', active: true, sold_out: false })
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 const allowedImageTypes = ['image/jpeg', 'image/png', 'image/webp']
 
@@ -59,7 +59,7 @@ export function AdminPage() {
   if (!profile || profile.role !== 'admin') return <div className="page auth-page"><div className="auth-card"><ShieldCheck size={28}/><span className="eyebrow">PRIVATE STORE AREA</span><h1>Admin access only.</h1><p className="auth-intro">This account does not have store administrator access. The owner can grant access using the secure setup instructions in the README.</p><Link className="button red" to="/account">Return to your account <ArrowRight size={16}/></Link></div></div>
 
   const startNew = () => { setForm(makeBlank(categories[0] ?? 'Essentials')); setEditing(null); setImageFile(null); setImageInputKey((key) => key + 1); setError(''); setNotice('') }
-  const editProduct = (product: ProductRow) => { setForm({ id: product.id, name: product.name, category: product.category, price: String(product.price), old_price: product.old_price == null ? '' : String(product.old_price), image: product.image, color: product.color, badge: product.badge ?? '', description: product.description, active: product.active }); setEditing(product.id); setImageFile(null); setImageInputKey((key) => key + 1); setNotice(''); setError(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const editProduct = (product: ProductRow) => { setForm({ id: product.id, name: product.name, category: product.category, price: String(product.price), old_price: product.old_price == null ? '' : String(product.old_price), image: product.image, color: product.color, badge: product.badge ?? '', description: product.description, active: product.active, sold_out: product.sold_out }); setEditing(product.id); setImageFile(null); setImageInputKey((key) => key + 1); setNotice(''); setError(''); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
   const addCategory = async (event: FormEvent) => {
     event.preventDefault()
@@ -109,7 +109,7 @@ export function AdminPage() {
       uploadedPath = uploaded.path
       image = supabase.storage.from('product-images').getPublicUrl(uploaded.path).data.publicUrl
     }
-    const payload = { id, name: form.name.trim(), category: form.category, price, old_price: form.old_price ? Number(form.old_price) : null, image, color: form.color, badge: form.badge.trim() || null, description: form.description.trim(), active: form.active }
+    const payload = { id, name: form.name.trim(), category: form.category, price, old_price: form.old_price ? Number(form.old_price) : null, image, color: form.color, badge: form.badge.trim() || null, description: form.description.trim(), active: form.active, sold_out: form.sold_out }
     const result = editing ? await supabase.from('products').update(payload).eq('id', editing) : await supabase.from('products').insert(payload)
     setBusy(false)
     if (result.error) {
@@ -119,6 +119,32 @@ export function AdminPage() {
     }
     const savedNotice = editing ? 'Product updated.' : 'Product added.'
     startNew(); setNotice(savedNotice)
+    await Promise.all([load(), refreshCatalog()])
+  }
+
+  const toggleAvailability = async (product: ProductRow) => {
+    if (!supabase) return
+    setBusy(true); setError(''); setNotice('')
+    const nextValue = !product.sold_out
+    const { error: updateError } = await supabase.from('products').update({ sold_out: nextValue }).eq('id', product.id)
+    setBusy(false)
+    if (updateError) { setError(updateError.message); return }
+    setNotice(nextValue ? 'Product marked sold out.' : 'Product marked in stock.')
+    await Promise.all([load(), refreshCatalog()])
+  }
+
+  const removeProduct = async (product: ProductRow) => {
+    if (!supabase || !window.confirm(`Permanently remove “${product.name}” from the catalog? Existing order history will be kept.`)) return
+    setBusy(true); setError(''); setNotice('')
+    const { error: deleteError } = await supabase.from('products').delete().eq('id', product.id)
+    setBusy(false)
+    if (deleteError) { setError(deleteError.message); return }
+    const storageMarker = '/storage/v1/object/public/product-images/'
+    if (product.image.includes(storageMarker)) {
+      const imagePath = decodeURIComponent(product.image.split(storageMarker)[1])
+      await supabase.storage.from('product-images').remove([imagePath])
+    }
+    setNotice('Product permanently removed. Existing order records were kept.')
     await Promise.all([load(), refreshCatalog()])
   }
 
@@ -134,8 +160,8 @@ export function AdminPage() {
     <div className="admin-stats"><div><span>PRODUCTS</span><strong>{products.filter((product) => product.active).length}</strong></div><div><span>ORDERS</span><strong>{orders.length}</strong></div><div><span>NEEDS ATTENTION</span><strong>{orders.filter((order) => order.status === 'pending').length}</strong></div></div>
     <section className="admin-section"><div className="section-head"><div><span className="eyebrow">STORE ORGANIZATION</span><h2>Categories</h2></div></div><form className="category-add-form" onSubmit={addCategory}><label className="field">NEW CATEGORY<input required minLength={2} maxLength={40} value={categoryInput} onChange={(event) => setCategoryInput(event.target.value)} placeholder="For example, Lighting"/></label><button className="button red" disabled={busy}><PackagePlus size={15}/> Add category</button></form><div className="admin-categories">{categories.map((category) => <div className="admin-category" key={category}><span>{category}</span><button className="table-action danger-action" disabled={busy || categories.length <= 1} onClick={() => void removeCategory(category)}><Trash2 size={13}/> Remove</button></div>)}</div><p className="muted">A category can be removed after all its products have been moved to another category or deleted.</p></section>
     <section className="admin-section"><div className="section-head"><div><span className="eyebrow">CATALOG MANAGEMENT</span><h2>{editing ? 'Edit a product' : 'Add a product'}</h2></div>{editing && <button className="button outline" onClick={startNew}>Cancel edit</button>}</div>
-      <form className="admin-form" onSubmit={submitProduct}><label className="field">PRODUCT NAME<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="A considered object"/></label><label className="field">CATEGORY<select required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>{categories.map((category) => <option key={category}>{category}</option>)}</select></label><label className="field">PRICE (EGP)<input required type="number" min="1" step="1" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} placeholder="2,500"/></label><label className="field">OLD PRICE (OPTIONAL, EGP)<input type="number" min="0" step="1" value={form.old_price} onChange={(event) => setForm({ ...form, old_price: event.target.value })} placeholder="2,900"/></label><label className="field admin-photo-field">PRODUCT IMAGE<input key={imageInputKey} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}/><small>{imageFile ? `${imageFile.name} selected` : editing ? 'Choose a new JPG, PNG, or WebP image to replace this product photo (up to 5 MB).' : 'Choose a JPG, PNG, or WebP image (up to 5 MB). If you leave this empty, the starter photo is used.'}</small></label><label className="field">BADGE (OPTIONAL)<input value={form.badge} onChange={(event) => setForm({ ...form, badge: event.target.value })} placeholder="NEW"/></label><label className="field admin-description">DESCRIPTION<textarea required minLength={10} rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Describe the product"/></label><label className="admin-check"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })}/> Show in the store</label><button className="button red" disabled={busy}><Save size={15}/>{busy ? 'Saving…' : editing ? 'Save product' : <><Upload size={15}/> Add product</>}</button></form>
-      <div className="table-wrap"><table className="admin-table"><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Store status</th><th></th></tr></thead><tbody>{products.map((product) => <tr key={product.id}><td>{product.name}</td><td>{product.category}</td><td>{money(Number(product.price))}</td><td><span className={`status-pill ${product.active ? 'active' : ''}`}>{product.active ? 'Live' : 'Hidden'}</span></td><td><button className="table-action" onClick={() => editProduct(product)}>Edit</button></td></tr>)}</tbody></table>{!products.length && <p className="muted">No products yet. Run the included database setup SQL to add the starter collection.</p>}</div>
+      <form className="admin-form" onSubmit={submitProduct}><label className="field">PRODUCT NAME<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="A considered object"/></label><label className="field">CATEGORY<select required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>{categories.map((category) => <option key={category}>{category}</option>)}</select></label><label className="field">PRICE (EGP)<input required type="number" min="1" step="1" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} placeholder="2,500"/></label><label className="field">OLD PRICE (OPTIONAL, EGP)<input type="number" min="0" step="1" value={form.old_price} onChange={(event) => setForm({ ...form, old_price: event.target.value })} placeholder="2,900"/></label><label className="field admin-photo-field">PRODUCT IMAGE<input key={imageInputKey} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setImageFile(event.target.files?.[0] ?? null)}/><small>{imageFile ? `${imageFile.name} selected` : editing ? 'Choose a new JPG, PNG, or WebP image to replace this product photo (up to 5 MB).' : 'Choose a JPG, PNG, or WebP image (up to 5 MB). If you leave this empty, the starter photo is used.'}</small></label><label className="field">BADGE (OPTIONAL)<input value={form.badge} onChange={(event) => setForm({ ...form, badge: event.target.value })} placeholder="NEW"/></label><label className="field admin-description">DESCRIPTION<textarea required minLength={10} rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Describe the product"/></label><label className="admin-check"><input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })}/> Show in the store</label><label className="admin-check"><input type="checkbox" checked={form.sold_out} onChange={(event) => setForm({ ...form, sold_out: event.target.checked })}/> Mark as sold out</label><button className="button red" disabled={busy}><Save size={15}/>{busy ? 'Saving…' : editing ? 'Save product' : <><Upload size={15}/> Add product</>}</button></form>
+      <div className="table-wrap"><table className="admin-table"><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Store status</th><th>Actions</th></tr></thead><tbody>{products.map((product) => <tr key={product.id}><td>{product.name}</td><td>{product.category}</td><td>{money(Number(product.price))}</td><td><span className={`status-pill ${product.active && !product.sold_out ? 'active' : product.sold_out ? 'sold-out' : ''}`}>{!product.active ? 'Hidden' : product.sold_out ? 'Sold out' : 'Live'}</span></td><td><div className="admin-product-actions"><button className="table-action" disabled={busy} onClick={() => editProduct(product)}>Edit</button><button className="table-action" disabled={busy} onClick={() => void toggleAvailability(product)}>{product.sold_out ? 'Mark in stock' : 'Mark sold out'}</button><button className="table-action danger-action" disabled={busy} onClick={() => void removeProduct(product)}>Remove product</button></div></td></tr>)}</tbody></table>{!products.length && <p className="muted">No products yet. Run the included database setup SQL to add the starter collection.</p>}</div>
     </section>
     <section className="admin-section"><div className="section-head"><div><span className="eyebrow">CUSTOMER ORDERS</span><h2>Recent orders</h2></div></div>{!orders.length && !busy ? <p className="muted">Customer orders placed after setup will appear here.</p> : <div className="table-wrap"><table className="admin-table"><thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th></tr></thead><tbody>{orders.map((order) => <tr key={order.id}><td>{order.order_number}</td><td><strong>{order.customer_name}</strong><small className="table-sub">{order.email}<br/>{order.address}, {order.city} {order.postal_code}</small></td><td>{new Date(order.created_at).toLocaleDateString()}</td><td>{items.filter((item) => item.order_id === order.id).map((item) => `${item.quantity} × ${item.name}`).join(', ') || '—'}</td><td>{money(Number(order.total))}</td><td><select className="status-select" aria-label={`Status for ${order.order_number}`} value={order.status} onChange={(event) => void updateStatus(order.id, event.target.value)}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></td></tr>)}</tbody></table></div>}</section>
   </div>
