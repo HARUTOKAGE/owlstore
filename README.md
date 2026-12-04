@@ -73,3 +73,4 @@ For click-by-click instructions in Arabic, see [`SUPABASE_SETUP_AR.md`](SUPABASE
 - `src/lib/supabase.ts` — browser-safe Supabase client configuration
 - `supabase/setup.sql` — database schema, seed catalog, RLS policies and secure order function
 - `.env.example` — local configuration template
+Supabase configuration completed.
